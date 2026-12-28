@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capture Studio</title>
+<link rel="icon" href="data:,">
+<style>
+:root { --bg: #17191c; --panel: #202327; --raise: #2b2f35; --line: #363b42; --ink: #eceef0; --soft: #a3abb5; --amber: #ffb224; --rec: #ff4b4b; --ok: #59c98a; --screen: #6aa8ff; --cam: #ffb224; --comp: #a58bff; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+[hidden] { display: none !important; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { border: 0; border-radius: 7px; background: var(--raise); padding: 7px 12px; min-height: 32px; cursor: pointer; }
+button:hover:not(:disabled) { background: #383d45; } button:disabled { opacity: .42; cursor: default; }
+button.go { background: var(--amber); color: #221600; font-weight: 600; } button.go:hover:not(:disabled) { background: #ffc455; }
+button.bad { background: #5a2427; } button.bad:hover { background: #75292d; } button.bare { background: none; color: var(--soft); } button.bare:hover:not(:disabled) { color: var(--ink); background: var(--raise); }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+select, input[type=text], input[type=number], textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; min-height: 32px; width: 100%; min-width: 0; } textarea { resize: vertical; user-select: text; }
+input[type=range] { width: 100%; accent-color: var(--amber); height: 20px; margin: 0; } input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--amber); flex: none; margin: 0; }
+input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); padding: 3px; }
+h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; } p { margin: 0; } .soft { color: var(--soft); } .small { font-size: 12.5px; } .warn { color: #ff9c9c; }
+header { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); flex: none; }
+header b { font-weight: 650; margin-right: 14px; font-size: 15px; } header .gap { flex: 1; }
+.tabs { display: flex; gap: 2px; background: var(--panel); border-radius: 9px; padding: 3px; } .tabs button { background: none; color: var(--soft); border-radius: 6px; white-space: nowrap; } .tabs button[aria-selected=true] { background: var(--raise); color: var(--ink); font-weight: 600; }
+main { flex: 1; min-height: 0; display: grid; }
+#record { grid-template-columns: minmax(0, 1fr) 348px; } #finalize, #combine { grid-template-columns: 212px minmax(0, 1fr) 372px; }
+.side { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; min-height: 0; } .side section { padding: 15px 16px; border-bottom: 1px solid var(--line); }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; } .row > label:first-child, .name { flex: 0 0 92px; color: var(--soft); } .row > * { min-width: 0; } .tick { display: flex; gap: 9px; align-items: center; margin-top: 9px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; } .pair label { color: var(--soft); font-size: 12.5px; display: grid; gap: 3px; }
+.row > button { flex-shrink: 0; }
+.meter { height: 7px; background: var(--bg); border-radius: 4px; overflow: hidden; flex: 1; } .meter i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--ok) 72%, var(--amber) 84%, var(--rec) 97%); clip-path: inset(0 100% 0 0); }
+
+/* the picture */
+.stagewrap { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.stage { flex: 1; min-height: 0; padding: 18px; display: grid; place-items: center; container-type: size; }
+.canvas { position: relative; background: #0b0c0e; overflow: hidden; width: min(100cqw, 100cqh * var(--ratio, 1.7778)); aspect-ratio: var(--ratio, 1.7778); border-radius: 4px; }
+.canvas canvas { width: 100%; height: 100%; display: block; }
+.layer { position: absolute; overflow: hidden; } .layer > * { position: absolute; display: block; max-width: none; } .layer.cam { box-shadow: 0 6px 22px #0008; } .layer.cam.cut { box-shadow: none; }
+.backing { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(26px) brightness(.72); }
+.grip { position: absolute; border: 1.5px dashed transparent; cursor: move; touch-action: none; } .canvas:hover .grip, .grip:focus-visible { border-color: #fff9; } .grip i { position: absolute; right: -7px; bottom: -7px; width: 15px; height: 15px; background: #fff; border-radius: 4px; cursor: nwse-resize; opacity: 0; } .canvas:hover .grip i, .grip:focus-visible i { opacity: 1; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 8px; padding: 20px; color: var(--soft); }
+#countdown { position: absolute; inset: 0; display: grid; place-content: center; font-size: 26cqh; font-weight: 700; background: #0009; z-index: 5; }
+
+/* the record bar */
+.deck { flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 18px 16px; flex-wrap: wrap; }
+#rec { width: 60px; height: 60px; border-radius: 50%; background: none; border: 3px solid #fff; padding: 0; display: grid; place-items: center; flex: none; } #rec i { width: 44px; height: 44px; background: var(--rec); border-radius: 50%; transition: border-radius .15s, width .15s, height .15s; } #rec.on i { width: 24px; height: 24px; border-radius: 5px; } #rec:hover { background: #fff1; }
+#clock { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 122px; } #clock.on { color: var(--rec); }
+.deck .info { flex: 1; min-width: 200px; }
+
+/* finalize */
+.listside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; min-height: 0; } .listside p { overflow-wrap: anywhere; margin-top: 6px; } #list, .films { padding: 10px; } #list h2, .films h2 { padding: 4px 6px 0; }
+.item { display: block; width: 100%; text-align: left; background: none; padding: 7px; border-radius: 9px; margin-bottom: 3px; } .item[aria-current=true] { background: var(--raise); } .item img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 5px; background: #0b0c0e; display: block; margin-bottom: 5px; } .item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .bar, .job .bar { height: 5px; background: var(--bg); border-radius: 3px; margin-top: 5px; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--amber); }
+.play { display: flex; align-items: center; gap: 6px; padding: 0 14px 8px; flex: none; flex-wrap: wrap; } .play button { padding: 6px 10px; } #at { font-variant-numeric: tabular-nums; min-width: 128px; text-align: center; } .play select { width: auto; }
+#lanes { flex: none; height: 158px; border-top: 1px solid var(--line); background: #131517; overflow-x: auto; overflow-y: hidden; } #lanes canvas { display: block; height: 142px; }
+#zoom { width: 90px; }
+.inspect { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; } .inspect .tabs { border-radius: 0; background: none; border-bottom: 1px solid var(--line); padding: 7px 8px; flex: none; justify-content: space-between; flex-wrap: wrap; gap: 0; } .inspect .tabs button { padding: 6px; font-size: 13px; } .pages { flex: 1; overflow-y: auto; min-height: 0; }
+.pick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .pick button { flex: 1 0 auto; padding: 7px 9px; } .pick button[aria-pressed=true], .looks button[aria-pressed=true] { background: #4a3710; box-shadow: inset 0 0 0 1.5px var(--amber); }
+.looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 10px; } .looks button { padding: 4px 4px 6px; font-size: 12px; line-height: 1.2; display: flex; flex-direction: column; gap: 5px; align-items: center; } .looks canvas { width: 100%; aspect-ratio: 16/10; border-radius: 4px; display: block; }
+.slide { display: grid; grid-template-columns: 92px 1fr 40px; gap: 9px; align-items: center; margin-top: 7px; } .slide label { color: var(--soft); } .slide output { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.swatches { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 9px; align-items: center; } .swatches button { width: 38px; min-height: 30px; padding: 0; } .swatches button[aria-pressed=true] { outline: 2px solid var(--amber); outline-offset: 2px; }
+details { margin-top: 13px; } summary { cursor: pointer; color: var(--soft); } summary:hover { color: var(--ink); }
+.text { border: 1px solid var(--line); border-radius: 9px; padding: 10px; margin-top: 10px; }
+.job { background: var(--bg); border-radius: 9px; padding: 10px 12px; margin-top: 10px; overflow-wrap: anywhere; }
+
+#v-logo { position: absolute; pointer-events: none; } #v-caps { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: 86%; text-align: center; font-weight: 700; line-height: 1.33; pointer-events: none; } #v-caps b { color: #ffb224; font-weight: inherit; } #v-caps span { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+#fview { background-size: contain; background-position: center; background-repeat: no-repeat; } #fview video, #f-dark { position: absolute; inset: 0; width: 100%; height: 100%; } #f-dark { background: #000; opacity: 0; z-index: 3; pointer-events: none; } #f-wait { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 4; background: #000c; padding: 7px 14px; border-radius: 8px; max-width: 90%; } #f-empty { z-index: 4; }
+#track { flex: none; height: 158px; border-top: 1px solid var(--line); background: #131517; overflow-x: auto; overflow-y: hidden; } #f-strip { position: relative; height: 142px; min-width: 100%; }
+.clip { position: absolute; top: 30px; height: 84px; border-radius: 8px; background: #33506f center/auto 100%; padding: 8px 14px; overflow: hidden; cursor: grab; touch-action: none; box-shadow: inset 0 0 0 1px #fff3; } .clip[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--amber); } .clip.held { cursor: grabbing; z-index: 5; opacity: .85; } .clip.gone { background: #5a2427; } .clip span, .clip small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; text-shadow: 0 1px 2px #000; } .clip small { opacity: .85; }
+.clip i { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; background: #fff0; } .clip i.l { left: 0; } .clip i.r { right: 0; } .clip:hover i, .clip[aria-pressed=true] i { background: #ffffff50; }
+.joint { position: absolute; top: 3px; z-index: 4; width: 26px; min-height: 24px; padding: 0; font-size: 11px; border-radius: 6px; background: #e9ebee; color: #1a1c1f; } .joint:hover:not(:disabled) { background: #fff; } #f-add { position: absolute; top: 50px; width: 48px; height: 44px; font-size: 20px; padding: 0; } #f-needle { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--rec); z-index: 6; pointer-events: none; } #f-needle::before { content: ""; position: absolute; left: -3px; width: 8px; height: 6px; background: var(--rec); } #f-drop { position: absolute; top: 22px; height: 100px; width: 4px; border-radius: 2px; background: var(--amber); z-index: 6; }
+.drop { outline: 3px dashed var(--amber); outline-offset: -8px; } #f-have { max-height: 230px; overflow-y: auto; margin-top: 10px; } #f-have div { display: flex; gap: 9px; align-items: center; padding: 3px 0; } #f-have img { width: 58px; height: 34px; object-fit: cover; border-radius: 4px; background: #0b0c0e; } #f-have span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view.aim canvas { cursor: crosshair; }
+.lines { margin-top: 10px; max-height: 330px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; padding: 4px; } .lines div { display: flex; gap: 4px; align-items: center; content-visibility: auto; contain-intrinsic-height: 34px; } .lines button { flex: 0 0 58px; padding: 4px; font-size: 12px; font-variant-numeric: tabular-nums; background: none; color: var(--soft); min-height: 30px; } .lines button:hover { color: var(--ink); } .lines input { border-color: transparent; background: none; } .lines input:focus { background: var(--bg); border-color: var(--line); } .lines .now { background: var(--raise); border-radius: 7px; }
+.card { width: 100%; aspect-ratio: 16/9; border-radius: 7px; display: block; margin-top: 10px; background: #0b0c0e; } .chip { display: flex; align-items: center; gap: 10px; margin-top: 10px; } .chip img { width: 64px; height: 44px; object-fit: contain; background: repeating-conic-gradient(#3a3f46 0 25%, #2a2e34 0 50%) 0 0/12px 12px; border-radius: 6px; } .chip span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onair { color: var(--rec); font-weight: 600; }
+dialog { border: 1px solid var(--line); border-radius: 13px; background: var(--panel); color: var(--ink); padding: 20px 22px; width: min(520px, 94vw); max-height: 92vh; overflow-y: auto; } dialog::backdrop { background: #000a; } dialog h2 { font-size: 17px; } .acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+#qr svg { width: 210px; height: auto; display: block; border-radius: 6px; } #phonebox { display: grid; gap: 10px; margin-top: 10px; } #phonebox p { overflow-wrap: anywhere; user-select: text; }
+#area { width: min(1100px, 96vw); } #shot { position: relative; margin-top: 12px; cursor: crosshair; touch-action: none; line-height: 0; } #shot img { width: 100%; } #shot div { position: absolute; border: 2px solid var(--amber); box-shadow: 0 0 0 9999px #000a; pointer-events: none; } #shotclip { overflow: hidden; }
+#leave ul { list-style: none; padding: 0; margin: 12px 0 0; max-height: 40vh; overflow-y: auto; } #leave li label { display: flex; gap: 10px; padding: 7px 2px; align-items: center; } #leave li span:last-child { margin-left: auto; color: var(--soft); white-space: nowrap; }
+#toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #f1f2f4; color: #1a1c1f; padding: 11px 18px; border-radius: 10px; max-width: min(620px, 92vw); z-index: 20; box-shadow: 0 8px 30px #0009; }
+@media (max-width: 1080px) { #finalize, #combine { grid-template-columns: 150px minmax(0, 1fr) 300px; } #record { grid-template-columns: minmax(0, 1fr) 310px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header><b>Capture Studio</b><div class="tabs" role="tablist"><button role="tab" id="t-record" aria-selected="true">Record</button><button role="tab" id="t-finalize" aria-selected="false">Finalize</button><button role="tab" id="t-combine" aria-selected="false">Combine</button></div><span class="gap"></span>
+  <span class="soft small" id="disk"></span><button class="bare" id="savebtn">Save folder</button><button class="bare" id="quit">Quit</button></header>
+
+<main id="record">
+  <div class="stagewrap">
+    <div class="stage"><div class="canvas" id="live"><img class="backing" id="l-back" alt="" hidden><div class="layer" id="l-screen"><img alt="The screen"></div><div class="layer cam" id="l-cam"></div><div class="grip" id="l-grip" tabindex="0" aria-label="Move the camera"><i></i></div><div class="empty" id="l-empty" hidden></div><div id="countdown" hidden></div></div></div>
+    <div class="deck"><button id="rec" aria-label="Record"><i></i></button><span id="clock">00:00</span><button id="pause" hidden>Pause</button><button id="mark" hidden>Mark this spot</button><button id="replay2" hidden>Save replay</button><button id="unlive" class="bad" hidden>End stream</button>
+      <div class="info"><p id="way" class="soft"></p><p id="recnote" class="warn"></p><p class="soft small" id="keys">Ctrl+Shift+F9 records and stops, F10 pauses, F11 marks a spot.</p></div></div>
+  </div>
+  <div class="side">
+    <section><h2>Screen</h2><select id="source" aria-label="What to record"></select>
+      <div class="acts" style="margin-top:8px;justify-content:flex-start"><button id="choosearea">Pick part of the screen</button><button class="bare" id="rewin">Refresh</button></div>
+      <div class="pair"><label>Resolution<select data-pref="tall"><option value="0">Same as the source</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label>
+      <label>Frame rate<select data-pref="fps"><option>15</option><option>24</option><option>30</option><option>60</option></select></label></div>
+      <div class="pair"><label>Quality<select data-pref="quality"><option value="high">High</option><option value="standard">Standard</option><option value="small">Small files</option></select></label>
+      <label>Countdown<select data-pref="count"><option value="0">None</option><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select></label></div>
+      <label class="tick"><input type="checkbox" data-pref="cursor">Show the mouse</label><label class="tick"><input type="checkbox" data-pref="hide">Put this window away while recording</label><label class="tick"><input type="checkbox" data-pref="clicks">Note where I click, for zooms later</label></section>
+    <section><h2>Camera</h2><select id="camera" aria-label="Camera"></select><p id="camnote" class="small soft" style="margin-top:7px"></p>
+      <div id="phonebox" hidden><div id="qr"></div><p class="small">Point your iPhone's camera at this and open the link in Safari, on the same Wi-Fi and with any VPN off.</p><p class="small"><b>Your phone will warn that the connection isn't private.</b> That's because it goes straight to this computer instead of a website. Check that the address starts with the same numbers as below, then tap Show Details and "visit this website".</p><p class="small soft" id="camurl"></p><button id="fresh">Make a new link</button></div>
+      <div id="camset"><div class="pair"><label>Resolution<select data-pref="cam_tall"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></label><label>Frame rate<select data-pref="cam_fps"><option>30</option><option>60</option></select></label></div>
+      <div class="row"><span class="name">Background</span><select id="r-back"><option value="keep">Keep it</option><option value="blur">Blur it</option><option value="remove">Remove it</option><option value="color">Solid color</option></select></div>
+      <div class="row"><span class="name">Camera shape</span><select id="r-camshape"><option value="circle">Circle</option><option value="square">Square</option><option value="tall">Tall</option><option value="wide">Full picture</option></select></div>
+      <label class="tick"><input type="checkbox" id="r-mirror">Mirror the camera</label></div></section>
+    <section><h2>Sound</h2><select id="mic" aria-label="Microphone"></select><div class="row" id="inputrow"><span class="name">Plugged into</span><select id="input"></select></div>
+      <div class="row"><span class="name">Mic</span><div class="meter"><i id="m-mic"></i></div></div><p id="micnote" class="small warn"></p>
+      <div class="row"><span class="name">Computer</span><select id="computer"></select></div><div class="row"><span class="name"></span><div class="meter"><i id="m-comp"></i></div></div><p id="compnote" class="small warn"></p>
+      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button class="bare" id="rescan">Look again for devices</button></div></section>
+    <section><h2>Video shape</h2><div class="pick" id="r-shape"></div><h2 style="margin-top:16px">Layout</h2><div class="pick" id="r-layout"></div><p class="small soft" style="margin-top:10px">The screen and camera are recorded separately, so you can still change all of this in Finalize.</p></section>
+    <section><h2>Instant replay</h2><p class="small soft">Remembers the last moments of the screen and sound, so you can save something after it happened. The camera isn't included.</p>
+      <div class="row"><span class="name">Remember</span><select data-pref="replay"><option value="0">Off</option><option value="15">Last 15 seconds</option><option value="30">Last 30 seconds</option><option value="60">Last minute</option><option value="120">Last 2 minutes</option></select></div>
+      <p class="small warn" id="replaynote"></p><div class="row"><button id="replay" style="flex:1">Save replay</button></div></section>
+    <section id="livebox"><h2>Go live</h2><div class="row"><span class="name">Stream to</span><select id="g-service"><option value="youtube">YouTube</option><option value="twitch">Twitch</option><option value="other">Somewhere else</option></select></div>
+      <div class="row" id="g-addressrow"><span class="name">Server</span><input type="text" id="g-address" placeholder="rtmp://…" aria-label="Server address" spellcheck="false"></div>
+      <div class="row" id="g-keyrow"><span class="name">Stream key</span><input type="password" id="g-key" aria-label="Stream key" autocomplete="off" placeholder="Paste it here"><button id="g-keep">Keep</button></div>
+      <div class="row" id="g-kept"><span class="name">Stream key</span><span style="flex:1">Saved on this computer</span><button class="bare" id="g-change">Change</button></div><p class="small soft" id="g-help" style="margin-top:8px"></p>
+      <div class="pair"><label>Resolution<select id="g-tall"><option value="720">720p</option><option value="1080">1080p</option></select></label><label>Frame rate<select id="g-fps"><option>30</option><option>60</option></select></label></div>
+      <label class="tick"><input type="checkbox" id="g-copy">Also save the stream as a video</label><div class="row"><button class="go" id="g-go" style="flex:1;min-height:40px">Go live</button></div><p class="small" id="g-say" style="margin-top:9px"></p></section>
+  </div>
+</main>
+
+<main id="finalize" hidden>
+  <div class="listside"><div id="list"></div><div style="padding:0 10px 12px"><button id="l-import" style="width:100%">Bring in a video file…</button><p class="small soft" id="l-coming"></p></div></div>
+  <div class="stagewrap">
+    <div class="stage"><div class="canvas" id="view"><canvas id="gl"></canvas><div class="grip" id="v-grip" tabindex="0" aria-label="Move the camera"><i></i></div><img id="v-logo" alt="" hidden><div id="v-texts"></div><div id="v-caps" hidden></div><div class="empty" id="v-empty">Pick a recording on the left.</div></div></div>
+    <div class="play"><button id="go" class="go" aria-label="Play">Play</button><span id="at"></span><button id="split" title="S">Split</button><button id="cut" title="Delete">Delete part</button><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button><button id="silence">Remove silences</button>
+      <select id="p-speed" aria-label="Speed of this part"><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1">1x speed</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select>
+      <select id="p-layout" aria-label="Layout of this part"></select><span style="flex:1"></span><input type="range" id="zoom" min="0" max="100" value="0" aria-label="Zoom the timeline"></div>
+    <div id="lanes"><canvas id="tl"></canvas></div>
+  </div>
+  <div class="side inspect"><div class="tabs" role="tablist" id="itabs"></div><div class="pages">
+    <div id="i-layout"><section><h2>Video shape</h2><div class="pick" id="e-shape"></div></section>
+      <section><h2>Layout</h2><div class="pick" id="e-layout"></div><div class="row"><span class="name">Screen</span><select id="e-fit"><option value="fit">Show all of it</option><option value="fill">Fill the space</option></select></div><div id="e-focus"></div><div id="e-frame"></div>
+        <h2 style="margin-top:16px">Behind everything</h2><div class="pick" id="e-drop"></div><div class="swatches" id="e-dropset"></div></section>
+      <section id="e-camera"><h2>Camera</h2><div class="pick" id="e-camshape"></div><div id="e-cam"></div><label class="tick"><input type="checkbox" id="e-mirror">Mirror the camera</label></section>
+      <section id="e-backs"><h2>Camera background</h2><div class="pick" id="e-back"></div><div class="swatches" id="e-backset"></div><div id="e-edge"></div><div class="row" id="e-matte"><span class="name">Accuracy</span><select id="e-quality"><option value="quick">Quick</option><option value="best">Best (slower)</option></select><button id="e-again">Redo</button></div><p class="small soft" id="e-mattenote" style="margin-top:8px"></p></section></div>
+    <div id="i-color" hidden><section><h2>Apply to</h2><div class="pick" id="c-who"></div><div class="looks" id="c-looks"></div><div id="c-strength"></div><div class="acts" style="justify-content:flex-start;margin-top:12px"><button id="c-auto">Fix color automatically</button><button class="bare" id="c-reset">Reset</button></div><details open><summary>Fine tuning</summary><div id="c-slides"></div></details></section></div>
+    <div id="i-sound" hidden><section><h2>Clean up</h2><div class="pick" id="s-who"></div><label class="tick"><input type="checkbox" id="s-on">Use this sound in the video</label><div class="pick" id="s-looks"></div><div id="s-gain"></div><details open><summary>Fine tuning</summary><div id="s-slides"></div></details><p class="small soft" id="s-note" style="margin-top:10px"></p></section>
+      <section><h2>Background music</h2><div id="u-none"><p class="small soft">Plays under the whole video, loops if it's short, and dips when you talk. Use a song you have the rights to.</p></div><div id="u-have"><div class="chip"><span id="u-name"></span><button class="bare" id="u-off">Remove</button></div><div id="u-slides"></div></div><div class="acts" style="justify-content:flex-start;margin-top:10px"><button id="u-pick">Pick a song…</button></div></section></div>
+    <div id="i-zoom" hidden><section><h2>Zoom in on the screen</h2><p class="small soft" id="z-note"></p><div class="acts" style="justify-content:flex-start;margin-top:10px"><button class="go" id="z-auto">Zoom where I clicked</button><button id="z-add">Add a zoom here</button><button class="bare" id="z-clear">Remove all</button></div><div id="z-list"></div></section></div>
+    <div id="i-text" hidden><section><h2>Captions</h2><p class="small soft" id="k-note"></p><div class="acts" style="justify-content:flex-start;margin-top:10px"><button id="k-make" class="go">Write captions</button></div>
+      <div id="k-set"><label class="tick"><input type="checkbox" id="k-on">Show them in the video</label><div class="pick" id="k-style"></div><div class="pick" id="k-place"></div><div id="k-size"></div><label class="tick"><input type="checkbox" id="k-caps">ALL CAPITALS</label><div class="lines" id="k-lines"></div><p class="small soft" style="margin-top:8px">Fix a word by typing over it. Empty a line to remove it.</p></div></section>
+      <section><h2>Titles</h2><p class="soft">Each title appears at the playhead and stays for a few seconds.</p><div id="x-list"></div><div class="acts" style="justify-content:flex-start"><button id="x-add">Add a title here</button></div><label class="tick"><input type="checkbox" id="x-fade">Fade in at the start and out at the end</label></section></div>
+    <div id="i-brand" hidden><section><h2>Logo</h2><p class="small soft">Your logo, intro and outro are kept for every video. Tick what this video uses.</p><label class="tick"><input type="checkbox" id="b-logo">Show the logo in this video</label><div class="chip" id="b-have"><img id="b-pic" alt="Your logo"><button id="b-swap">Change</button><button class="bare" id="b-off">Remove</button></div><div class="acts" style="justify-content:flex-start;margin-top:10px"><button id="b-pick">Pick a logo…</button></div><div id="b-set"><div class="pick" id="b-place"></div><div id="b-slides"></div></div></section>
+      <section id="b-intro"></section><section id="b-outro"></section></div>
+    <div id="i-save" hidden><section><h2>Save the finished video</h2><input type="text" id="o-name" maxlength="80" aria-label="Name"><div class="pair"><label>Resolution<select id="o-tall"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label><label>Frame rate<select id="o-fps"><option>24</option><option>30</option><option>60</option></select></label></div>
+      <div class="pair"><label>Quality<select id="o-quality"><option value="high">High</option><option value="standard">Standard</option><option value="small">Small file</option></select></label><label>Kind<select id="o-kind"><option value="mp4">Video (MP4)</option><option value="mp3">Only sound (MP3)</option><option value="wav">Only sound (WAV)</option><option value="srt">Subtitles (SRT)</option></select></label></div>
+      <p class="small soft" id="o-size" style="margin-top:9px"></p><div class="row"><button class="go" id="o-go" style="flex:1;min-height:40px">Save video</button></div><p class="small soft" style="margin-top:10px;overflow-wrap:anywhere">Saves in <span id="o-where"></span></p><div class="row"><button id="o-change">Change folder</button><button class="bare" id="o-open">Open folder</button></div><div id="o-jobs"></div></section>
+      <section><h2>This recording</h2><label class="tick"><input type="checkbox" id="o-keep">Keep it, and don't ask about deleting it</label><p class="small soft" id="o-sync" style="margin-top:10px"></p><div class="acts" style="justify-content:flex-start"><button class="bad" id="o-delete">Delete this recording</button></div></section></div>
+  </div></div>
+</main>
+
+<main id="combine" hidden>
+  <div class="listside"><div class="films"><h2>Combined videos</h2><div id="films"></div><button id="f-new" style="width:100%;margin-top:6px">New combined video</button></div></div>
+  <div class="stagewrap">
+    <div class="stage"><div class="canvas" id="fview"><video id="f-v0" playsinline preload="auto"></video><video id="f-v1" playsinline preload="auto"></video><div id="f-dark"></div><div id="f-wait" class="small" hidden></div><div class="empty" id="f-empty">Drop video files here, or add recordings on the right.</div></div></div>
+    <audio id="f-song" loop preload="auto"></audio>
+    <div class="play"><button id="f-go" class="go">Play</button><span id="f-at" style="font-variant-numeric:tabular-nums;min-width:128px;text-align:center"></span><button id="f-split" title="S">Split</button><button id="f-cut" title="Delete">Remove clip</button><button id="f-undo" title="Ctrl+Z">Undo</button><button id="f-redo" title="Ctrl+Y">Redo</button><span style="flex:1"></span><input type="range" id="f-zoom" min="0" max="100" value="0" style="width:90px" aria-label="Zoom the timeline"></div>
+    <div id="track"><div id="f-strip"><div id="f-needle"></div><div id="f-drop" hidden></div><button id="f-add" title="Add video files" aria-label="Add video files">+</button></div></div>
+  </div>
+  <div class="side">
+    <section><h2>Add clips</h2><button class="go" id="f-file" style="width:100%">Add video files…</button><p class="small soft" id="f-coming" style="margin-top:6px;overflow-wrap:anywhere"></p><div id="f-have"></div><p class="small soft" id="f-none">Your recordings will show here too.</p></section>
+    <section id="f-clip"><h2 id="f-name" style="overflow-wrap:anywhere"></h2><p class="small soft" id="f-about"></p><div id="f-loud"></div><label class="tick"><input type="checkbox" id="f-mute">Leave out this clip's sound</label><div id="f-next"><p class="soft" style="margin-top:12px">Then, into the next clip</p><div class="pick" id="f-to"></div></div><div class="row"><button id="f-edit">Edit in Finalize</button><button class="bare" id="f-drop2">Remove</button></div></section>
+    <section id="f-whole"><h2>Whole video</h2><div class="pick" id="f-shape"></div><div id="f-cross"></div><label class="tick"><input type="checkbox" id="f-fade">Fade in at the start and out at the end</label><label class="tick"><input type="checkbox" id="f-b-logo">Show my logo</label><label class="tick"><input type="checkbox" id="f-b-intro">Start with my intro</label><label class="tick"><input type="checkbox" id="f-b-outro">End with my outro</label>
+      <div id="f-u-have"><div class="chip"><span id="f-u-name"></span><button class="bare" id="f-u-off">Remove</button></div><div id="f-u-slides"></div></div><button id="f-u-pick" style="margin-top:12px">Add background music…</button></section>
+    <section id="f-save"><h2>Save the combined video</h2><input type="text" id="f-title" maxlength="80" aria-label="Name"><div class="pair"><label>Resolution<select id="f-o-tall"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></label><label>Frame rate<select id="f-o-fps"><option>24</option><option>30</option><option>60</option></select></label></div>
+      <div class="pair"><label>Quality<select id="f-o-quality"><option value="high">High</option><option value="standard">Standard</option><option value="small">Small file</option></select></label><label>Kind<select id="f-o-kind"><option value="mp4">Video (MP4)</option><option value="mp3">Only sound (MP3)</option><option value="wav">Only sound (WAV)</option></select></label></div>
+      <p class="small soft" id="f-size" style="margin-top:9px"></p><div class="row"><button class="go" id="f-o-go" style="flex:1;min-height:40px">Save video</button></div><p class="small soft" style="margin-top:10px;overflow-wrap:anywhere">Saves in <span id="f-where"></span></p><div class="row"><button id="f-change">Change folder</button><button class="bare" id="f-open">Open folder</button></div><div id="f-jobs"></div><button class="bare" id="f-delete" style="margin-top:12px">Delete this combined video</button></section>
+  </div>
+</main>
+
+<dialog id="area"><h2>Drag over the part to record</h2><div class="row"><select id="a-screen" aria-label="Screen"></select><select id="a-shape" aria-label="Shape"><option value="0">Any shape</option><option value="1">Square</option><option value="1.77778">Widescreen 16:9</option><option value="0.5625">Tall 9:16</option></select><span id="a-size" class="soft" style="white-space:nowrap"></span></div><div id="shotclip"><div id="shot"><img alt="Your screen" draggable="false"><div hidden></div></div></div><div class="acts"><button id="a-no">Cancel</button><button class="go" id="a-yes">Record this part</button></div></dialog>
+<dialog id="folder"><h2>Where finished videos are saved</h2><p class="soft small" style="margin-bottom:10px">Recordings you're still working on stay in Videos › Capture Studio › Recordings.</p><input type="text" id="f-path" aria-label="Folder"><div class="acts"><button id="f-look" class="bare">Open it</button><button id="f-pick">Choose a folder</button><button class="go" id="f-ok">Done</button></div></dialog>
+<dialog id="airing"><h2>Go live now?</h2><p class="soft" id="y-say"></p><div class="acts"><button id="y-no">Cancel</button><button class="go" id="y-yes">Go live</button></div></dialog>
+<dialog id="leave"><h2 id="q-title"></h2><p class="soft" id="q-say"></p><ul id="q-list"></ul><div class="acts"><button id="q-stay">Cancel</button><button id="q-keep">Keep them and quit</button><button class="bad" id="q-delete">Delete the ticked ones and quit</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/camera.js"></script><script src="/page.js"></script><script src="/film.js"></script>
+</body>
+</html>
